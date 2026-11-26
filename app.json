@@ -1,0 +1,69 @@
+{
+  "expo": {
+    "name": "TecniFix",
+    "slug": "tecnifix",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tecnifix.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.tecnifix.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      [
+        "expo-router",
+        {
+          "root": "./src/app"
+        }
+      ],
+      "expo-status-bar",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "TecniFix usa Face ID para desbloquear el panel técnico."
+        }
+      ],
+      "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "TecniFix usa la cámara para escanear el código QR de tu equipo.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TecniFix usa tus fotos para documentar el estado del equipo.",
+          "cameraPermission": "TecniFix usa la cámara para tomar fotos del equipo."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "TecniFix usa Face ID para desbloquear el panel técnico."
+        }
+      ],
+      "expo-font"
+    ],
+    "scheme": "tecnifix",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
