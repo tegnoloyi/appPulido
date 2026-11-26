@@ -98,5 +98,19 @@ export interface FichaPublica {
   historial: { estado: Estado; nota: string | null; created_at: string }[];
 }
 
+export type Rol = 'admin' | 'tecnico';
+
+/** Técnico tal como lo devuelve la Edge Function "tecnicos" (solo admins). */
+export interface TecnicoAdmin {
+  id: string;
+  nombre: string;
+  rol: Rol;
+  activo: boolean;
+  created_at: string;
+  email: string | null;
+  ultimo_acceso: string | null;
+  soy_yo: boolean;
+}
+
 /** Cómo identifica el cliente su equipo: token del QR, o folio + últimos 4 del teléfono. */
 export type Identificador = { token: string } | { folio: string; tel4: string };

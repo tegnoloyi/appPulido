@@ -4,7 +4,10 @@ import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+// Publishable key (sb_publishable_...). Se acepta también la "anon" legacy.
+// NUNCA pongas aquí la secret key: todo lo EXPO_PUBLIC_ queda dentro de la app.
+const anonKey =
+  process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 export const supabaseConfigurado = Boolean(url && anonKey);
 

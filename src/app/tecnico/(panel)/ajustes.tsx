@@ -4,7 +4,7 @@ import { confirmar } from '@/lib/confirm';
 import { useAuth } from '@/providers/AuthProvider';
 
 export default function Ajustes() {
-  const { session, tecnicoNombre, bloquear, cerrarSesion, biometriaDisponible } = useAuth();
+  const { session, tecnicoNombre, esAdmin, bloquear, cerrarSesion, biometriaDisponible } = useAuth();
 
   return (
     <Screen>
@@ -12,9 +12,13 @@ export default function Ajustes() {
         <SectionTitle icon="person-circle-outline">Mi cuenta</SectionTitle>
         <InfoRow label="Nombre" value={tecnicoNombre ?? '—'} />
         <InfoRow label="Correo" value={session?.user.email} />
+        <InfoRow label="Rol" value={esAdmin ? 'Administrador' : 'Técnico'} />
         <InfoRow label="Huella / Face ID" value={biometriaDisponible ? 'Disponible' : 'No disponible'} />
       </Card>
 
+      {esAdmin && (
+        <Button title="Administrar técnicos" icon="people-outline" onPress={() => router.push('/tecnico/tecnicos')} />
+      )}
       <Button
         title="Bloquear panel"
         icon="lock-closed-outline"

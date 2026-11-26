@@ -5,7 +5,7 @@
 --  2) Cambia el correo y el nombre de abajo y ejecuta en el SQL Editor
 -- =====================================================================
 insert into public.tecnicos (id, nombre)
-select id, 'Nombre del Técnico'
+select id, 'pulido'
 from auth.users
 where email = 'tecnico@tecnifix.com'
 on conflict (id) do update set nombre = excluded.nombre, activo = true;

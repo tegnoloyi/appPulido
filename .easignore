@@ -1,0 +1,36 @@
+# Archivos que NO se suben a la nube de Expo al compilar (eas build).
+# Si este archivo existe, EAS lo usa en lugar de .gitignore.
+
+# dependencias (EAS las instala solo)
+node_modules/
+
+# Expo / builds locales
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+*.tsbuildinfo
+.metro-health-check*
+
+# nativos generados
+/ios
+/android
+.kotlin/
+
+# llaves y firmas
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# variables locales: en la nube se usan las de "eas env:create"
+.env
+.env*.local
+
+# no se necesitan para compilar la app
+supabase/
+.claude/
+*.log
+.DS_Store

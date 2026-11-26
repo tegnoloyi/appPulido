@@ -12,6 +12,8 @@ import type {
   Foto,
   Historial,
   Identificador,
+  Rol,
+  TecnicoAdmin,
   TipoEquipo,
 } from './types';
 
@@ -209,6 +211,49 @@ export function useCambiarEstado(id: string) {
       qc.invalidateQueries({ queryKey: ['historial', id] });
       qc.invalidateQueries({ queryKey: ['equipos'] });
     },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Administración de técnicos (Edge Function "tecnicos"; solo admins)
+// ---------------------------------------------------------------------------
+
+/** Llama a la Edge Function y convierte sus errores en mensajes legibles. */
+async function funcionTecnicos<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('tecnicos', { body });
+  if (error) {
+    const ctx = (error as { context?: unknown }).context;
+    if (ctx instanceof Response) {
+      if (ctx.status === 404)
+        throw new Error('La función "tecnicos" no está desplegada en Supabase (ver README).');
+      const cuerpo = await ctx.json().catch(() => null);
+      throw new Error(cuerpo?.error ?? error.message);
+    }
+    throw new Error('No se pudo contactar al servidor. Revisa tu conexión.');
+  }
+  return data as T;
+}
+
+export function useTecnicos() {
+  return useQuery({
+    queryKey: ['tecnicos'],
+    queryFn: async () =>
+      (await funcionTecnicos<{ tecnicos: TecnicoAdmin[] }>({ accion: 'listar' })).tecnicos,
+  });
+}
+
+export type AccionTecnico =
+  | { accion: 'crear'; nombre: string; email: string; password: string; rol: Rol }
+  | { accion: 'activar'; id: string; activo: boolean }
+  | { accion: 'cambiar_rol'; id: string; rol: Rol }
+  | { accion: 'cambiar_password'; id: string; password: string }
+  | { accion: 'cambiar_nombre'; id: string; nombre: string };
+
+export function useAccionTecnico() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (a: AccionTecnico) => funcionTecnicos<{ ok: true }>(a),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tecnicos'] }),
   });
 }
 

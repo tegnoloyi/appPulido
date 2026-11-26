@@ -19,6 +19,7 @@ export default function PanelLayout() {
       <Stack.Screen name="equipo/[id]" options={{ title: 'Gestión de equipo' }} />
       <Stack.Screen name="escanear" options={{ title: 'Escanear etiqueta' }} />
       <Stack.Screen name="ajustes" options={{ title: 'Mi cuenta' }} />
+      <Stack.Screen name="tecnicos" options={{ title: 'Técnicos' }} />
     </Stack>
   );
 }

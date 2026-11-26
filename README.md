@@ -15,11 +15,26 @@ laptops, PCs, celulares y más. Hecha con Expo (React Native) + Supabase.
 
 ### 2. App
 ```bash
-cp .env.example .env     # y pega tu URL y anon key (Project Settings → API)
+cp .env.example .env     # y pega tu URL y tu publishable key (Settings → API Keys)
 npm install
 npx expo start           # escanea el QR con Expo Go en tu Android
 ```
 Para el APK de la demo: `npx eas-cli@latest build -p android --profile preview`.
+
+### 3. Administrador (dar de alta técnicos desde la app)
+1. **SQL Editor**: ejecuta `supabase/002_admin.sql` (agrega el rol y te hace admin;
+   cambia el correo si no es `tecnico@tecnifix.com`). Debe mostrar tu usuario con `rol = admin`.
+2. **Edge Functions → Deploy a new function → Via Editor**:
+   - Nombre exacto: `tecnicos`
+   - Borra el código de ejemplo y pega `supabase/functions/tecnicos/index.ts`
+   - **Deploy function** (deja *Verify JWT* activado)
+3. En la app: *Mi cuenta → Administrar técnicos*. También funciona en la versión web.
+
+Con CLI (alternativa): `npx supabase login`, luego
+`npx supabase functions deploy tecnicos --project-ref <project-id>`.
+
+La secret key nunca está en la app: la usa solo la Edge Function, que antes de hacer
+cualquier cosa verifica que quien llama sea un administrador activo.
 
 ## Cómo está separado técnico y cliente
 

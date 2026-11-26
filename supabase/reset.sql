@@ -7,7 +7,7 @@ drop function if exists public.consultar_equipo(text, text, text),
   public.crear_orden(jsonb, jsonb),
   public.cambiar_estado(uuid, estado_servicio, text),
   public.resolver_equipo(text, text, text),
-  public.siguiente_folio(), public.es_tecnico(),
+  public.siguiente_folio(), public.es_tecnico(), public.es_admin(),
   public.equipos_before_update(), public.equipos_after_insert(),
   public.equipos_after_update(), public.estado_orden(estado_servicio) cascade;
 drop type if exists estado_servicio, categoria_cliente, tipo_equipo cascade;

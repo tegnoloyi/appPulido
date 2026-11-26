@@ -19,6 +19,7 @@ interface AuthCtx {
   cargando: boolean;
   session: Session | null;
   tecnicoNombre: string | null;
+  esAdmin: boolean;
   pinConfigurado: boolean;
   desbloqueado: boolean;
   biometriaDisponible: boolean;
@@ -36,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [cargando, setCargando] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
   const [tecnicoNombre, setTecnicoNombre] = useState<string | null>(null);
+  const [esAdmin, setEsAdmin] = useState(false);
   const [pinConfigurado, setPinConfigurado] = useState(false);
   const [desbloqueado, setDesbloqueado] = useState(false);
   const [biometriaDisponible, setBiometriaDisponible] = useState(false);
@@ -57,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!userId) {
       setTecnicoNombre(null);
+      setEsAdmin(false);
       setPinConfigurado(false);
       setDesbloqueado(false);
       return;
@@ -64,11 +67,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let vigente = true;
     (async () => {
       const [{ data }, conPin] = await Promise.all([
-        supabase.from('tecnicos').select('nombre').eq('id', userId).maybeSingle(),
+        supabase.from('tecnicos').select('nombre, rol').eq('id', userId).maybeSingle(),
         tienePin(userId),
       ]);
       if (!vigente) return;
       setTecnicoNombre(data?.nombre ?? null);
+      // Solo decide qué botones se ven; la Edge Function vuelve a verificar el rol.
+      setEsAdmin(data?.rol === 'admin');
       setPinConfigurado(conPin);
       setCargando(false);
     })();
@@ -165,6 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         cargando,
         session,
         tecnicoNombre,
+        esAdmin,
         pinConfigurado,
         desbloqueado,
         biometriaDisponible,

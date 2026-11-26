@@ -37,6 +37,10 @@ create table if not exists public.tecnicos (
   activo     boolean not null default true,
   created_at timestamptz not null default now()
 );
+-- Rol: 'admin' puede dar de alta/baja técnicos desde la app (vía Edge Function)
+alter table public.tecnicos
+  add column if not exists rol text not null default 'tecnico'
+  check (rol in ('admin', 'tecnico'));
 
 create table if not exists public.clientes (
   id         uuid primary key default gen_random_uuid(),
@@ -121,6 +125,12 @@ create table if not exists public.fotos (
 create or replace function public.es_tecnico()
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from tecnicos where id = auth.uid() and activo)
+$$;
+
+-- ¿El usuario actual es administrador activo?
+create or replace function public.es_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from tecnicos where id = auth.uid() and activo and rol = 'admin')
 $$;
 
 -- Siguiente folio, atómico aunque dos técnicos guarden al mismo tiempo
@@ -399,6 +409,7 @@ grant execute on function public.responder_presupuesto(boolean, text, text, text
 grant execute on function public.crear_orden(jsonb, jsonb) to authenticated;
 grant execute on function public.cambiar_estado(uuid, estado_servicio, text) to authenticated;
 grant execute on function public.es_tecnico() to authenticated;
+grant execute on function public.es_admin() to authenticated;
 
 -- ---------------------------------------------------------------------
 -- 6. Row Level Security: sin esto la base queda abierta a cualquiera
