@@ -4,8 +4,10 @@ import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Escaner } from '@/components/Escaner';
 import { Aviso, Button, Card, Chips, Field } from '@/components/ui';
+import { PieTaller } from '@/components/Web';
 import { normalizarFolio, soloDigitos } from '@/lib/format';
 import { interpretarQR } from '@/lib/qr';
+import { columna } from '@/lib/responsive';
 import { colors, space } from '@/lib/theme';
 
 type Modo = 'qr' | 'folio';
@@ -93,11 +95,12 @@ export default function Consultar() {
             />
           </Card>
         )}
+        {Platform.OS === 'web' && modo === 'folio' && <PieTaller />}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg, padding: space.lg },
+  screen: { flex: 1, backgroundColor: colors.bg, padding: space.lg, ...columna(640) },
 });

@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { Platform } from 'react-native';
 import { colors } from '@/lib/theme';
 
 export default function PanelLayout() {
@@ -9,6 +10,7 @@ export default function PanelLayout() {
         headerShadowVisible: false,
         headerTintColor: colors.primary,
         headerTitleStyle: { color: colors.text, fontWeight: '700' },
+        headerTitleAlign: Platform.OS === 'web' ? 'center' : undefined,
         headerBackTitle: 'Atrás',
         contentStyle: { backgroundColor: colors.bg },
       }}

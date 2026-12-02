@@ -10,44 +10,62 @@ export function EstadoBadge({ estado, grande }: { estado: Estado; grande?: boole
   const info = ESTADO_INFO[estado];
   return (
     <View
-      style={[
-        styles.badge,
-        { backgroundColor: info.bg },
-        grande && { paddingVertical: 8, paddingHorizontal: 14 },
-      ]}
+      style={[styles.badge, { backgroundColor: info.bg }, grande && { paddingVertical: 8, paddingHorizontal: 14 }]}
       accessibilityLabel={`Estado: ${info.label}`}
     >
       <Ionicons name={info.icon} size={grande ? 18 : 14} color={info.color} />
-      <Text style={[styles.badgeText, { color: info.color }, grande && { fontSize: 15 }]}>
-        {info.label}
-      </Text>
+      <Text style={[styles.badgeText, { color: info.color }, grande && { fontSize: 15 }]}>{info.label}</Text>
     </View>
   );
 }
 
-/** Barra de progreso de los 5 pasos. */
-export function BarraEstado({ estado }: { estado: Estado }) {
+const CORTO: Record<Estado, string> = {
+  recibido: 'Recibido',
+  en_diagnostico: 'Diagnóstico',
+  en_mantenimiento: 'Reparación',
+  listo_entrega: 'Listo',
+  entregado: 'Entregado',
+};
+
+/** Barra de progreso de los 5 pasos (con nombres debajo si \tiquetas\). */
+export function BarraEstado({ estado, etiquetas, grande }: { estado: Estado; etiquetas?: boolean; grande?: boolean }) {
   const actual = indiceEstado(estado);
   const color = ESTADO_INFO[estado].color;
   return (
     <View style={{ gap: space.sm }}>
       <View style={styles.barra}>
         {ESTADOS.map((e, i) => (
-          <View
-            key={e}
-            style={[styles.segmento, { backgroundColor: i <= actual ? color : colors.border }]}
-          />
+          <View key={e} style={[styles.segmento, { backgroundColor: i <= actual ? color : colors.border }]} />
         ))}
       </View>
       <View style={styles.pasos}>
-        {ESTADOS.map((e, i) => (
-          <Ionicons
-            key={e}
-            name={ESTADO_INFO[e].icon}
-            size={18}
-            color={i <= actual ? color : colors.border}
-          />
-        ))}
+        {ESTADOS.map((e, i) => {
+          const hecho = i <= actual;
+          return (
+            <View key={e} style={styles.paso}>
+              <Ionicons
+                name={ESTADO_INFO[e].icon}
+                size={grande ? 22 : 18}
+                color={hecho ? color : colors.textMuted}
+                style={!hecho && { opacity: 0.45 }}
+              />
+              {etiquetas && (
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.pasoTexto,
+                    grande && { fontSize: 13 },
+                    { color: hecho ? color : colors.textMuted },
+                    i === actual && { fontWeight: '700' },
+                    !hecho && { opacity: 0.7 },
+                  ]}
+                >
+                  {CORTO[e]}
+                </Text>
+              )}
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -101,7 +119,11 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 12, fontWeight: '700' },
   barra: { flexDirection: 'row', gap: 4 },
   segmento: { flex: 1, height: 8, borderRadius: 4 },
-  pasos: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
+  // Cada paso ocupa lo mismo que su segmento, así el ícono queda centrado debajo
+  pasos: { flexDirection: 'row', gap: 4 },
+  paso: { flex: 1, alignItems: 'center', gap: 2, minWidth: 0 },
+  // Chico en el celular para que quepa "Diagnóstico" en negritas en pantallas de 360 px
+  pasoTexto: { fontSize: 10, fontWeight: '600', letterSpacing: -0.2 },
   tlFila: { flexDirection: 'row', gap: space.md },
   tlRiel: { alignItems: 'center', width: 24 },
   tlPunto: {

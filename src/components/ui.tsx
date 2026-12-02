@@ -13,6 +13,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { columna } from '@/lib/responsive';
 import { colors, radius, shadow, space } from '@/lib/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -23,19 +24,22 @@ export function Screen({
   refreshing,
   onRefresh,
   padded = true,
+  maxWidth = 760,
 }: {
   children: ReactNode;
   scroll?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
   padded?: boolean;
+  /** En computadora el contenido se centra con este ancho máximo */
+  maxWidth?: number;
 }) {
-  const contenido = padded ? { padding: space.lg, gap: space.lg } : undefined;
+  const contenido = [padded ? { padding: space.lg, gap: space.lg } : undefined, columna(maxWidth)];
   return (
     <SafeAreaView style={styles.screen} edges={['bottom', 'left', 'right']}>
       {scroll ? (
         <ScrollView
-          contentContainerStyle={[contenido, { paddingBottom: space.xxl * 2 }]}
+          contentContainerStyle={[...contenido, { paddingBottom: space.xxl * 2 }]}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             onRefresh ? (
@@ -46,7 +50,7 @@ export function Screen({
           {children}
         </ScrollView>
       ) : (
-        <View style={[{ flex: 1 }, contenido]}>{children}</View>
+        <View style={[{ flex: 1 }, ...contenido]}>{children}</View>
       )}
     </SafeAreaView>
   );

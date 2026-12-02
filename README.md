@@ -58,10 +58,16 @@ clientes ni modificar nada.
 - Si cambia el presupuesto, se vuelve a pedir la aprobación del cliente.
 - Clientes no duplicados (teléfono único).
 
-## QR sin instalar la app (opcional)
-Publica la versión web (`npx expo export -p web`, súbela a Netlify/Vercel) y pon su
-dominio en `EXPO_PUBLIC_APP_URL`. Los QR serán links `https://…/c/<token>` que el cliente
-abre con la cámara normal del teléfono.
+## QR sin instalar la app (versión web con EAS Hosting)
+1. `npm run web:deploy`: exporta la web a `dist/` y la publica. La primera vez pide un
+   subdominio (p. ej. `tecnifix` → `https://tecnifix.expo.app`). Ese nombre queda reservado para siempre.
+2. Abre `https://<tu-subdominio>.expo.app/c/prueba123`. Debe cargar la app y mostrar "no se encontró", no un 404.
+3. Pon esa URL en `EXPO_PUBLIC_APP_URL`, en `.env` y en EAS:
+   `npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_APP_URL --value https://<tu-subdominio>.expo.app --visibility plaintext`
+4. Vuelve a ejecutar `npm run web:deploy` y genera un APK nuevo. Desde ese momento los QR serán links
+   `https://…/c/<token>` que el cliente abre con la cámara normal del teléfono.
+
+Los QR que ya se imprimieron (`tecnifix://…`) siguen funcionando con el escáner de la app.
 
 ## Estructura
 ```

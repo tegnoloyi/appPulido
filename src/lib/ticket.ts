@@ -21,7 +21,7 @@ export function ticketHTML(e: EquipoConCliente, qrBase64: string) {
   .slogan { color: #64748B; font-size: 12px; }
   .folio { font-size: 22px; font-weight: 800; text-align: right; }
   .qr { text-align: center; margin: 20px 0 8px; }
-  .qr img { width: 180px; height: 180px; }
+  .qr img { width: 130px; height: 130px; }
   .hint { text-align: center; color: #64748B; font-size: 11px; margin-bottom: 16px; }
   h3 { margin: 18px 0 6px; font-size: 14px; color: #1747A6; text-transform: uppercase; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }

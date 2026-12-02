@@ -23,15 +23,26 @@ async function puedeCompartir() {
   return false;
 }
 
-/** Comparte la imagen del QR (WhatsApp, correo, guardar en galería…). */
-export async function compartirImagenQR(folio: string, ref: QrRef) {
+/**
+ * Comparte la imagen del QR (WhatsApp, correo, guardar en galería…).
+ * Devuelve false si no se pudo (p. ej. en web). En Android la promesa se resuelve
+ * cuando el técnico regresa a la app después de compartir.
+ */
+export async function compartirImagenQR(folio: string, ref: QrRef, { silencioso = false } = {}) {
   const b64 = await qrABase64(ref);
-  if (!b64) return avisar('No disponible', 'En la versión web usa "Imprimir comprobante".');
-  if (!(await puedeCompartir())) return;
+  if (!b64) {
+    if (!silencioso) avisar('No disponible', 'En la versión web usa "Imprimir comprobante".');
+    return false;
+  }
+  if (!(await Sharing.isAvailableAsync())) {
+    if (!silencioso) avisar('No disponible', 'Este dispositivo no permite compartir archivos.');
+    return false;
+  }
   const archivo = new File(Paths.cache, `QR-${folio}.png`);
   if (archivo.exists) archivo.delete();
-  await archivo.write(b64, { encoding: 'base64' });
-  await Sharing.shareAsync(archivo.uri, { mimeType: 'image/png', dialogTitle: `QR ${folio}` });
+  archivo.write(b64, { encoding: 'base64' });
+  await Sharing.shareAsync(archivo.uri, { mimeType: 'image/png', dialogTitle: `Envía el QR ${folio} al cliente` });
+  return true;
 }
 
 /** Genera el comprobante en PDF y lo comparte. */

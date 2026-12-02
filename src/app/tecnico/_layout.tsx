@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { Platform } from 'react-native';
 import { Loading } from '@/components/ui';
 import { colors } from '@/lib/theme';
 import { useAuth } from '@/providers/AuthProvider';
@@ -26,6 +27,7 @@ export default function TecnicoLayout() {
         headerShadowVisible: false,
         headerTintColor: colors.primary,
         headerTitleStyle: { color: colors.text, fontWeight: '700' },
+        headerTitleAlign: Platform.OS === 'web' ? 'center' : undefined,
         contentStyle: { backgroundColor: colors.bg },
       }}
     >

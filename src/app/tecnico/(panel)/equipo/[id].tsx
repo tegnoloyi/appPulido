@@ -1,17 +1,36 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BarraEstado, EstadoBadge, LineaTiempo } from '@/components/Estado';
 import { FotosEquipo } from '@/components/FotosEquipo';
 import { Aviso, Button, Card, Chips, Empty, Field, InfoRow, Loading, Screen, SectionTitle } from '@/components/ui';
-import { useActualizarEquipo, useCambiarEstado, useEquipo, useHistorial, type CamposEditables } from '@/lib/api';
+import {
+  useActualizarEquipo,
+  useCambiarEstado,
+  useEquipo,
+  useHistorial,
+  useRegistrarRespuesta,
+  type CamposEditables,
+  type MedioRespuesta,
+} from '@/lib/api';
 import { avisar, confirmar } from '@/lib/confirm';
-import { anteriorEstado, CATEGORIA_LABEL, ESTADO_INFO, siguienteEstado, TIPO_INFO } from '@/lib/estados';
+import {
+  anteriorEstado,
+  aprobacionVencida,
+  CATEGORIA_LABEL,
+  ESTADO_INFO,
+  esperaAprobacion,
+  horasSinRespuesta,
+  siguienteEstado,
+  textoEspera,
+  TIPO_INFO,
+} from '@/lib/estados';
 import { dinero, fecha } from '@/lib/format';
 import { mensajeError } from '@/lib/supabase';
-import { colors, space } from '@/lib/theme';
+import { colors, radius, space } from '@/lib/theme';
 import type { EquipoConCliente, Estado } from '@/lib/types';
-import { abrirWhatsApp, mensajeEstado } from '@/lib/whatsapp';
+import { abrirWhatsApp, mensajeEstado, mensajePresupuesto } from '@/lib/whatsapp';
 
 export default function GestionEquipo() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -108,6 +127,7 @@ function CambioEstado({ e }: { e: EquipoConCliente }) {
           ? 'El cliente RECHAZÓ el presupuesto. ¿Seguro que quieres continuar?'
           : 'El cliente aún no aprueba el presupuesto. ¿Continuar de todos modos?',
         'Continuar',
+        { tono: e.presupuesto_aprobado === false ? 'peligro' : 'advertencia' },
       );
       if (!seguir) return;
     }
@@ -116,6 +136,7 @@ function CambioEstado({ e }: { e: EquipoConCliente }) {
         'Confirmar entrega',
         `Se cerrará el folio ${e.folio}. Total: ${dinero(e.costo_final ?? e.presupuesto ?? 0)}. Ya no se podrá cambiar el estado.`,
         'Entregar',
+        { tono: 'exito' },
       );
       if (!ok) return;
     }
@@ -127,6 +148,7 @@ function CambioEstado({ e }: { e: EquipoConCliente }) {
           '¡Listo para entrega!',
           '¿Quieres avisarle al cliente por WhatsApp?',
           'Avisar',
+          { tono: 'exito' },
         );
         if (avisarCliente) abrirWhatsApp(e.clientes.telefono, mensajeEstado({ ...e, estado }));
       }
@@ -189,11 +211,29 @@ function Diagnostico({ e }: { e: EquipoConCliente }) {
     cambios.presupuesto = aNumero(presupuesto);
   const hayCambios = Object.keys(cambios).length > 0;
 
+  const pedirAprobacion = (datos: EquipoConCliente) =>
+    abrirWhatsApp(datos.clientes.telefono, mensajePresupuesto(datos));
+
   async function guardar() {
     try {
       await actualizar.mutateAsync(cambios);
     } catch (err) {
-      avisar('No se pudo guardar', mensajeError(err));
+      return avisar('No se pudo guardar', mensajeError(err));
+    }
+    // Presupuesto nuevo o cambiado: ofrecer mandárselo al cliente para que lo apruebe
+    if (cambios.presupuesto !== undefined && cambios.presupuesto !== null) {
+      const enviar = await confirmar(
+        'Presupuesto guardado',
+        '¿Mandarle al cliente el diagnóstico y el presupuesto por WhatsApp para que lo apruebe?',
+        'Enviar',
+      );
+      if (enviar) {
+        await pedirAprobacion({
+          ...e,
+          diagnostico: cambios.diagnostico !== undefined ? cambios.diagnostico : e.diagnostico,
+          presupuesto: cambios.presupuesto,
+        });
+      }
     }
   }
 
@@ -217,16 +257,107 @@ function Diagnostico({ e }: { e: EquipoConCliente }) {
         hint="El cliente lo verá en su ficha y podrá aprobarlo. Si lo cambias, se le vuelve a pedir aprobación."
       />
       {e.presupuesto !== null && (
-        <Aviso tipo={e.presupuesto_aprobado === true ? 'ok' : e.presupuesto_aprobado === false ? 'error' : 'warning'}>
+        <Aviso
+          tipo={
+            e.presupuesto_aprobado === true
+              ? 'ok'
+              : e.presupuesto_aprobado === false || aprobacionVencida(e)
+                ? 'error'
+                : 'warning'
+          }
+        >
           {e.presupuesto_aprobado === true
             ? `Aprobado por el cliente (${fecha(e.presupuesto_respondido_at)}).`
             : e.presupuesto_aprobado === false
               ? `Rechazado por el cliente (${fecha(e.presupuesto_respondido_at)}).`
-              : 'Esperando aprobación del cliente.'}
+              : aprobacionVencida(e)
+                ? `Sin respuesta del cliente desde ${textoEspera(horasSinRespuesta(e))}. Reenvíale el mensaje o llámale.`
+                : `Esperando aprobación del cliente (presupuesto ${textoEspera(horasSinRespuesta(e))}).`}
         </Aviso>
       )}
+      {esperaAprobacion(e) && !hayCambios && <RespuestaCliente e={e} onWhatsApp={() => void pedirAprobacion(e)} />}
       <Button title="Guardar diagnóstico" icon="save-outline" disabled={!hayCambios} loading={actualizar.isPending} onPress={guardar} />
     </Card>
+  );
+}
+
+/** Presupuesto pendiente: reenviar, llamar, o registrar lo que el cliente respondió fuera de la app. */
+function RespuestaCliente({ e, onWhatsApp }: { e: EquipoConCliente; onWhatsApp: () => void }) {
+  const registrar = useRegistrarRespuesta(e.id);
+  const [medio, setMedio] = useState<MedioRespuesta>('telefono');
+  // Plegado: no está a la vista todo el tiempo, pero se abre en cuanto el cliente responda
+  const [abierto, setAbierto] = useState(false);
+  const textoMedio = medio === 'telefono' ? 'por teléfono' : 'en persona';
+
+  async function responder(aprobado: boolean) {
+    const ok = await confirmar(
+      aprobado ? 'Registrar aprobación' : 'Registrar rechazo',
+      `¿El cliente ${aprobado ? 'APROBÓ' : 'RECHAZÓ'} el presupuesto de ${dinero(e.presupuesto ?? 0)} ${textoMedio}? Quedará en el historial con tu nombre.`,
+      aprobado ? 'Sí, aprobó' : 'Sí, rechazó',
+      { tono: aprobado ? 'exito' : 'peligro' },
+    );
+    if (!ok) return;
+    try {
+      await registrar.mutateAsync({ aprobado, medio });
+    } catch (err) {
+      avisar('No se pudo registrar', mensajeError(err));
+    }
+  }
+
+  return (
+    <View style={{ gap: space.sm }}>
+      <View style={{ flexDirection: 'row', gap: space.sm }}>
+        <Button title="Reenviar" icon="logo-whatsapp" variant="whatsapp" style={{ flex: 1 }} onPress={onWhatsApp} />
+        <Button
+          title="Llamar"
+          icon="call-outline"
+          variant="secondary"
+          style={{ flex: 1 }}
+          onPress={() => void Linking.openURL(`tel:${e.clientes.telefono}`)}
+        />
+      </View>
+      <Pressable
+        onPress={() => setAbierto((v) => !v)}
+        style={styles.desplegable}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: abierto }}
+      >
+        <Ionicons name="create-outline" size={18} color={colors.primary} />
+        <Text style={styles.desplegableTexto}>¿Te respondió por teléfono o en persona?</Text>
+        <Ionicons name={abierto ? 'chevron-up' : 'chevron-down'} size={18} color={colors.primary} />
+      </Pressable>
+      {abierto && (
+        <View style={styles.registro}>
+          <Chips
+            label="¿Cómo te respondió?"
+            options={[
+              { value: 'telefono', label: 'Por teléfono', icon: 'call-outline' },
+              { value: 'en_persona', label: 'En persona', icon: 'storefront-outline' },
+            ]}
+            value={medio}
+            onChange={(v) => setMedio(v as MedioRespuesta)}
+          />
+          <View style={{ flexDirection: 'row', gap: space.sm }}>
+            <Button
+              title="Aprobó"
+              icon="checkmark-circle-outline"
+              variant="success"
+              style={{ flex: 1 }}
+              disabled={registrar.isPending}
+              onPress={() => void responder(true)}
+            />
+            <Button
+              title="Rechazó"
+              icon="close-circle-outline"
+              variant="danger"
+              style={{ flex: 1 }}
+              disabled={registrar.isPending}
+              onPress={() => void responder(false)}
+            />
+          </View>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -310,4 +441,19 @@ const styles = StyleSheet.create({
   folio: { fontSize: 22, fontWeight: '800', color: colors.text },
   equipo: { fontSize: 16, fontWeight: '700', color: colors.text },
   cliente: { fontSize: 14, color: colors.textMuted },
+  desplegable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.sm,
+  },
+  desplegableTexto: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.primary },
+  registro: {
+    gap: space.md,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.bg,
+  },
 });

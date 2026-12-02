@@ -81,6 +81,7 @@ create table if not exists public.equipos (
   presupuesto          numeric(10,2) check (presupuesto >= 0),
   presupuesto_aprobado boolean,           -- null = pendiente de respuesta del cliente
   presupuesto_respondido_at timestamptz,
+  presupuesto_at       timestamptz,       -- cuándo se fijó el presupuesto (alerta si no responden)
 
   -- Cierre
   servicio_realizado   text,
@@ -164,6 +165,7 @@ begin
   if new.presupuesto is distinct from old.presupuesto then
     new.presupuesto_aprobado := null;
     new.presupuesto_respondido_at := null;
+    new.presupuesto_at := case when new.presupuesto is null then null else now() end;
   end if;
 
   if new.estado is distinct from old.estado then
@@ -234,21 +236,24 @@ begin
 
   if new.presupuesto_aprobado is distinct from old.presupuesto_aprobado
      and new.presupuesto_aprobado is not null then
+    -- v_nota viene de registrar_respuesta_presupuesto (técnico: por teléfono / en persona);
+    -- si el cliente respondió desde su ficha no hay nota ni técnico.
     insert into historial (equipo_id, estado, nota, tecnico_id)
     values (new.id, new.estado,
-            case when new.presupuesto_aprobado
-                 then 'El cliente aprobó el presupuesto'
-                 else 'El cliente rechazó el presupuesto' end,
-            null);
+            coalesce(v_nota,
+                     case when new.presupuesto_aprobado
+                          then 'El cliente aprobó el presupuesto'
+                          else 'El cliente rechazó el presupuesto' end),
+            case when v_nota is not null then v_tecnico end);
     return new;
   end if;
 
-  if new.diagnostico        is distinct from old.diagnostico        then v_cambios := v_cambios || 'diagnóstico'; end if;
-  if new.presupuesto        is distinct from old.presupuesto        then v_cambios := v_cambios || 'presupuesto'; end if;
-  if new.servicio_realizado is distinct from old.servicio_realizado then v_cambios := v_cambios || 'servicio realizado'; end if;
-  if new.recomendaciones    is distinct from old.recomendaciones    then v_cambios := v_cambios || 'recomendaciones'; end if;
-  if new.costo_final        is distinct from old.costo_final        then v_cambios := v_cambios || 'costo final'; end if;
-  if new.fecha_estimada     is distinct from old.fecha_estimada     then v_cambios := v_cambios || 'fecha estimada'; end if;
+  if new.diagnostico        is distinct from old.diagnostico        then v_cambios := array_append(v_cambios, 'diagnóstico'); end if;
+  if new.presupuesto        is distinct from old.presupuesto        then v_cambios := array_append(v_cambios, 'presupuesto'); end if;
+  if new.servicio_realizado is distinct from old.servicio_realizado then v_cambios := array_append(v_cambios, 'servicio realizado'); end if;
+  if new.recomendaciones    is distinct from old.recomendaciones    then v_cambios := array_append(v_cambios, 'recomendaciones'); end if;
+  if new.costo_final        is distinct from old.costo_final        then v_cambios := array_append(v_cambios, 'costo final'); end if;
+  if new.fecha_estimada     is distinct from old.fecha_estimada     then v_cambios := array_append(v_cambios, 'fecha estimada'); end if;
 
   if array_length(v_cambios, 1) > 0 then
     insert into historial (equipo_id, estado, nota, tecnico_id)
@@ -404,7 +409,41 @@ begin
   end if;
 end $$;
 
+-- Técnico: registrar la respuesta que el cliente dio por teléfono o en persona
+create or replace function public.registrar_respuesta_presupuesto(
+  p_equipo_id uuid, p_aprobado boolean, p_medio text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_tecnico text;
+begin
+  if not es_tecnico() then
+    raise exception 'No autorizado';
+  end if;
+  if p_medio not in ('telefono', 'en_persona') then
+    raise exception 'Medio no válido';
+  end if;
+  select nombre into v_tecnico from tecnicos where id = auth.uid();
+
+  perform set_config('tecnifix.nota', format('El cliente %s el presupuesto %s (registrado por %s)',
+    case when p_aprobado then 'aprobó' else 'rechazó' end,
+    case when p_medio = 'telefono' then 'por teléfono' else 'en persona' end,
+    v_tecnico), true);
+
+  update equipos
+     set presupuesto_aprobado = p_aprobado,
+         presupuesto_respondido_at = now()
+   where id = p_equipo_id
+     and presupuesto is not null
+     and presupuesto_aprobado is null
+     and estado <> 'entregado';
+
+  if not found then
+    raise exception 'Este presupuesto ya fue respondido o el equipo ya se entregó.';
+  end if;
+end $$;
+
 grant execute on function public.consultar_equipo(text, text, text) to anon, authenticated;
+grant execute on function public.registrar_respuesta_presupuesto(uuid, boolean, text) to authenticated;
 grant execute on function public.responder_presupuesto(boolean, text, text, text) to anon, authenticated;
 grant execute on function public.crear_orden(jsonb, jsonb) to authenticated;
 grant execute on function public.cambiar_estado(uuid, estado_servicio, text) to authenticated;
@@ -461,6 +500,56 @@ create policy fotos_equipos_tecnico on storage.objects
   for all to authenticated
   using (bucket_id = 'fotos-equipos' and public.es_tecnico())
   with check (bucket_id = 'fotos-equipos' and public.es_tecnico());
+
+-- ---------------------------------------------------------------------
+-- 7b. Foto de perfil del técnico (bucket privado "avatares")
+-- ---------------------------------------------------------------------
+-- 1. Dónde está guardada la foto (ruta dentro del bucket "avatares")
+alter table public.tecnicos add column if not exists foto_path text;
+
+-- 2. Bucket privado para las fotos (se ven con URLs firmadas, como las de los equipos)
+insert into storage.buckets (id, name, public)
+values ('avatares', 'avatares', false)
+on conflict (id) do nothing;
+
+-- Cualquier técnico activo puede VER las fotos de sus compañeros
+drop policy if exists avatares_ver on storage.objects;
+create policy avatares_ver on storage.objects
+  for select to authenticated
+  using (bucket_id = 'avatares' and public.es_tecnico());
+
+-- Cada técnico solo puede subir / cambiar / borrar archivos de SU carpeta (<su id>/...)
+drop policy if exists avatares_subir on storage.objects;
+create policy avatares_subir on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'avatares' and public.es_tecnico()
+              and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists avatares_cambiar on storage.objects;
+create policy avatares_cambiar on storage.objects
+  for update to authenticated
+  using (bucket_id = 'avatares' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'avatares' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists avatares_borrar on storage.objects;
+create policy avatares_borrar on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'avatares' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- 3. El técnico actualiza SOLO su propia foto (no puede tocar nombre, rol ni activo)
+create or replace function public.actualizar_mi_foto(p_path text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not es_tecnico() then
+    raise exception 'No autorizado';
+  end if;
+  if p_path is not null and p_path not like auth.uid()::text || '/%' then
+    raise exception 'Ruta de foto no válida';
+  end if;
+  update tecnicos set foto_path = p_path where id = auth.uid();
+end $$;
+
+grant execute on function public.actualizar_mi_foto(text) to authenticated;
 
 -- ---------------------------------------------------------------------
 -- 8. Realtime: la lista del técnico se actualiza sola

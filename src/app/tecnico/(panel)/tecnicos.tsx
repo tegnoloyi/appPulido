@@ -149,7 +149,7 @@ function TarjetaTecnico({ t }: { t: TecnicoAdmin }) {
   async function ejecutar(a: AccionTecnico, exito?: string) {
     try {
       await accion.mutateAsync(a);
-      if (exito) avisar('Listo', exito);
+      if (exito) avisar('Listo', exito, 'exito');
     } catch (e) {
       avisar('No se pudo completar', (e as Error).message);
     }
@@ -162,6 +162,7 @@ function TarjetaTecnico({ t }: { t: TecnicoAdmin }) {
         ? `${t.nombre} ya no podrá entrar al panel. Su historial de trabajos se conserva.`
         : `${t.nombre} podrá volver a entrar con su contraseña.`,
       t.activo ? 'Desactivar' : 'Reactivar',
+      { tono: t.activo ? 'peligro' : 'exito' },
     );
     if (ok) ejecutar({ accion: 'activar', id: t.id, activo: !t.activo });
   }

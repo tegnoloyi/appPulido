@@ -214,6 +214,28 @@ export function useCambiarEstado(id: string) {
   });
 }
 
+export type MedioRespuesta = 'telefono' | 'en_persona';
+
+/** El técnico registra que el cliente aprobó/rechazó por teléfono o en persona. */
+export function useRegistrarRespuesta(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ aprobado, medio }: { aprobado: boolean; medio: MedioRespuesta }) => {
+      const { error } = await supabase.rpc('registrar_respuesta_presupuesto', {
+        p_equipo_id: id,
+        p_aprobado: aprobado,
+        p_medio: medio,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['equipo', id] });
+      qc.invalidateQueries({ queryKey: ['historial', id] });
+      qc.invalidateQueries({ queryKey: ['equipos'] });
+    },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Administración de técnicos (Edge Function "tecnicos"; solo admins)
 // ---------------------------------------------------------------------------
@@ -292,10 +314,8 @@ export function useSubirFoto(equipoId: string) {
       const tipo = mimeType ?? 'image/jpeg';
       const ext = tipo.split('/')[1] ?? 'jpg';
       const path = `${equipoId}/${Date.now()}.${ext}`;
-      const bytes =
-        Platform.OS === 'web'
-          ? await (await fetch(uri)).arrayBuffer()
-          : await new File(uri).arrayBuffer();
+      const bytes = await leerBytes(uri);
+
       const { error } = await supabase.storage
         .from(BUCKET_FOTOS)
         .upload(path, bytes, { contentType: tipo });
@@ -304,5 +324,64 @@ export function useSubirFoto(equipoId: string) {
       if (e2) throw e2;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['fotos', equipoId] }),
+  });
+}
+
+/** Bytes de una imagen elegida con ImagePicker (en web viene como blob:/data:). */
+async function leerBytes(uri: string) {
+  return Platform.OS === 'web' ? await (await fetch(uri)).arrayBuffer() : await new File(uri).arrayBuffer();
+}
+
+// ---------------------------------------------------------------------------
+// Foto de perfil del técnico (bucket privado "avatares", carpeta <id del técnico>/)
+// ---------------------------------------------------------------------------
+
+const BUCKET_AVATARES = 'avatares';
+
+async function rutaFotoActual(userId: string) {
+  const { data, error } = await supabase.from('tecnicos').select('foto_path').eq('id', userId).maybeSingle();
+  if (error) throw error;
+  return (data?.foto_path as string | null | undefined) ?? null;
+}
+
+/** URL (firmada, 24 h) de la foto del técnico, o null si no tiene. */
+export function useMiFoto(userId?: string) {
+  return useQuery({
+    queryKey: ['mi-foto', userId],
+    enabled: !!userId,
+    staleTime: 6 * 60 * 60 * 1000,
+    retry: false, // si aún no se corre 005_foto_tecnico.sql, simplemente no hay foto
+    queryFn: async () => {
+      const path = await rutaFotoActual(userId!);
+      if (!path) return null;
+      const { data, error } = await supabase.storage.from(BUCKET_AVATARES).createSignedUrl(path, 60 * 60 * 24);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+  });
+}
+
+/** Sube una foto nueva (o la quita con uri = null) y borra la anterior. */
+export function useCambiarFoto(userId?: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (foto: { uri: string; mimeType?: string | null } | null) => {
+      if (!userId) throw new Error('No autorizado');
+      const anterior = await rutaFotoActual(userId);
+      let nueva: string | null = null;
+      if (foto) {
+        const tipo = foto.mimeType ?? 'image/jpeg';
+        const ext = tipo.split('/')[1] ?? 'jpg';
+        nueva = `/${Date.now()}.${ext}`;
+        const { error } = await supabase.storage
+          .from(BUCKET_AVATARES)
+          .upload(nueva, await leerBytes(foto.uri), { contentType: tipo });
+        if (error) throw error;
+      }
+      const { error: e2 } = await supabase.rpc('actualizar_mi_foto', { p_path: nueva });
+      if (e2) throw e2;
+      if (anterior) await supabase.storage.from(BUCKET_AVATARES).remove([anterior]); // si falla, solo queda un archivo huérfano
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['mi-foto', userId] }),
   });
 }

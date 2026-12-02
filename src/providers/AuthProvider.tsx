@@ -33,17 +33,25 @@ interface AuthCtx {
 
 const Ctx = createContext<AuthCtx | null>(null);
 
+type Perfil = { userId: string; nombre: string | null; esAdmin: boolean; conPin: boolean };
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [cargando, setCargando] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
-  const [tecnicoNombre, setTecnicoNombre] = useState<string | null>(null);
-  const [esAdmin, setEsAdmin] = useState(false);
-  const [pinConfigurado, setPinConfigurado] = useState(false);
-  const [desbloqueado, setDesbloqueado] = useState(false);
+  // Datos del técnico, ligados al usuario al que pertenecen
+  const [perfil, setPerfil] = useState<Perfil | null>(null);
+  const [desbloqueoGuardado, setDesbloqueado] = useState(false);
   const [biometriaDisponible, setBiometriaDisponible] = useState(false);
   const enSegundoPlanoDesde = useRef<number | null>(null);
 
   const userId = session?.user.id;
+  // Si no hay sesión (o el perfil es de otro usuario) todo vuelve a su valor inicial,
+  // sin tener que "limpiar" estados dentro de un efecto.
+  const actual = userId && perfil?.userId === userId ? perfil : null;
+  const tecnicoNombre = actual?.nombre ?? null;
+  const esAdmin = actual?.esAdmin ?? false;
+  const pinConfigurado = actual?.conPin ?? false;
+  const desbloqueado = !!userId && desbloqueoGuardado;
 
   // Sesión guardada + cambios de sesión
   useEffect(() => {
@@ -57,13 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Al tener sesión: nombre del técnico y si ya configuró PIN en este teléfono
   useEffect(() => {
-    if (!userId) {
-      setTecnicoNombre(null);
-      setEsAdmin(false);
-      setPinConfigurado(false);
-      setDesbloqueado(false);
-      return;
-    }
+    if (!userId) return;
     let vigente = true;
     (async () => {
       const [{ data }, conPin] = await Promise.all([
@@ -71,10 +73,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         tienePin(userId),
       ]);
       if (!vigente) return;
-      setTecnicoNombre(data?.nombre ?? null);
-      // Solo decide qué botones se ven; la Edge Function vuelve a verificar el rol.
-      setEsAdmin(data?.rol === 'admin');
-      setPinConfigurado(conPin);
+      setPerfil({
+        userId,
+        nombre: data?.nombre ?? null,
+        // Solo decide qué botones se ven; la Edge Function vuelve a verificar el rol.
+        esAdmin: data?.rol === 'admin',
+        conPin,
+      });
       setCargando(false);
     })();
     return () => {
@@ -132,7 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (pin: string) => {
       if (!userId) return;
       await guardarPin(userId, pin);
-      setPinConfigurado(true);
+      setPerfil((p) => (p?.userId === userId ? { ...p, conPin: true } : p));
       setDesbloqueado(true);
     },
     [userId],

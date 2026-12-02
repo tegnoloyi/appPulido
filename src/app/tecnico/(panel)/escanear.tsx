@@ -7,6 +7,7 @@ import { Aviso } from '@/components/ui';
 import { buscarEquipoId } from '@/lib/api';
 import { interpretarQR } from '@/lib/qr';
 import { mensajeError } from '@/lib/supabase';
+import { columna } from '@/lib/responsive';
 import { colors, space } from '@/lib/theme';
 
 /** El técnico escanea la etiqueta pegada al equipo y va directo a su gestión. */
@@ -41,5 +42,5 @@ export default function EscanearEtiqueta() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg, padding: space.lg, gap: space.lg },
+  screen: { flex: 1, backgroundColor: colors.bg, padding: space.lg, gap: space.lg, ...columna(640) },
 });

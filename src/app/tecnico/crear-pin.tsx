@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { LARGO_PIN, PinPad } from '@/components/PinPad';
 import { Button } from '@/components/ui';
+import { columna } from '@/lib/responsive';
 import { colors, space } from '@/lib/theme';
 import { useAuth } from '@/providers/AuthProvider';
 
@@ -13,7 +14,9 @@ export default function CrearPin() {
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  // Se evalúa al teclear el último dígito (en el evento, no en un efecto)
+  const alEscribir = (pin: string) => {
+    setPin(pin);
     if (pin.length !== LARGO_PIN) return;
     if (!primero) {
       if (PINES_DEBILES.includes(pin)) {
@@ -25,13 +28,13 @@ export default function CrearPin() {
       setPin('');
       setError(null);
     } else if (pin === primero) {
-      configurarPin(pin);
+      void configurarPin(pin);
     } else {
       setError('Los PIN no coinciden. Empecemos de nuevo.');
       setPrimero(null);
       setPin('');
     }
-  }, [pin, primero, configurarPin]);
+  };
 
   return (
     <View style={styles.screen}>
@@ -44,14 +47,14 @@ export default function CrearPin() {
         </Text>
         {error && <Text style={styles.error}>{error}</Text>}
       </View>
-      <PinPad valor={pin} onChange={setPin} error={!!error && pin.length === 0} />
+      <PinPad valor={pin} onChange={alEscribir} error={!!error && pin.length === 0} />
       <Button title="Usar otra cuenta" variant="ghost" onPress={cerrarSesion} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: 'center', justifyContent: 'space-evenly', padding: space.xl, backgroundColor: colors.bg },
+  screen: { flex: 1, alignItems: 'center', justifyContent: 'space-evenly', padding: space.xl, backgroundColor: colors.bg, ...columna(480) },
   titulo: { fontSize: 24, fontWeight: '800', color: colors.text },
   sub: { fontSize: 15, color: colors.textMuted, textAlign: 'center' },
   error: { color: colors.danger, fontWeight: '600', textAlign: 'center' },

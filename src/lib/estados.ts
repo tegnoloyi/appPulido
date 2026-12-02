@@ -73,3 +73,36 @@ export const TIPO_INFO: Record<TipoEquipo, { label: string; icon: IconName }> = 
 
 /** Días sin movimiento a partir de los cuales se marca un equipo como "atorado". */
 export const DIAS_ALERTA = 3;
+
+/** Horas sin respuesta del cliente para marcar el presupuesto en rojo. */
+export const HORAS_ALERTA_PRESUPUESTO = 24;
+
+type ConPresupuesto = {
+  estado: Estado;
+  presupuesto: number | null;
+  presupuesto_aprobado: boolean | null;
+  presupuesto_at?: string | null;
+  updated_at: string;
+};
+
+/** ¿Hay un presupuesto esperando respuesta del cliente? */
+export const esperaAprobacion = (e: ConPresupuesto) =>
+  e.presupuesto !== null && e.presupuesto_aprobado === null && e.estado !== 'entregado';
+
+/** Horas que lleva el presupuesto sin respuesta (0 si no está pendiente). */
+export function horasSinRespuesta(e: ConPresupuesto) {
+  if (!esperaAprobacion(e)) return 0;
+  const desde = new Date(e.presupuesto_at ?? e.updated_at).getTime();
+  return Math.max(0, Math.floor((Date.now() - desde) / 3_600_000));
+}
+
+/** Presupuesto pendiente por más de HORAS_ALERTA_PRESUPUESTO. */
+export const aprobacionVencida = (e: ConPresupuesto) => horasSinRespuesta(e) >= HORAS_ALERTA_PRESUPUESTO;
+
+/** "hace 3 h", "hace 2 días" */
+export function textoEspera(horas: number) {
+  if (horas < 1) return 'hace menos de 1 h';
+  if (horas < 24) return `hace ${horas} h`;
+  const dias = Math.floor(horas / 24);
+  return `hace ${dias} día${dias === 1 ? '' : 's'}`;
+}

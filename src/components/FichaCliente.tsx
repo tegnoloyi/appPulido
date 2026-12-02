@@ -1,19 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useFichaPublica, useResponderPresupuesto } from '@/lib/api';
 import { confirmar, avisar } from '@/lib/confirm';
 import { ESTADO_INFO, TIPO_INFO } from '@/lib/estados';
 import { dinero, fecha, venceGarantia } from '@/lib/format';
+import { usePantallaAncha } from '@/lib/responsive';
 import { mensajeError } from '@/lib/supabase';
 import { colors, radius, space } from '@/lib/theme';
 import type { FichaPublica, Identificador } from '@/lib/types';
 import { BarraEstado, LineaTiempo } from './Estado';
+import { PieTaller } from './Web';
 import { Aviso, Button, Card, Empty, InfoRow, Loading, Screen, SectionTitle } from './ui';
 
 /** Ficha visual que ve el cliente (por QR o por folio + teléfono). */
 export function FichaCliente({ id }: { id: Identificador }) {
   const { data, isLoading, error, refetch, isRefetching } = useFichaPublica(id);
+  const ancha = usePantallaAncha();
 
   if (isLoading) return <Loading texto="Buscando tu equipo…" />;
 
@@ -40,77 +44,106 @@ export function FichaCliente({ id }: { id: Identificador }) {
   const info = ESTADO_INFO[data.estado];
 
   return (
-    <Screen refreshing={isRefetching} onRefresh={refetch}>
+    <Screen refreshing={isRefetching} onRefresh={refetch} maxWidth={ancha ? 1120 : 760}>
       {/* Encabezado de estado */}
-      <View style={[styles.hero, { backgroundColor: info.bg }]}>
-        <Text style={styles.saludo}>Hola, {data.cliente_nombre} 👋</Text>
-        <View style={styles.heroFila}>
-          <Ionicons name={info.icon} size={40} color={info.color} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.estadoTitulo, { color: info.color }]}>{info.label}</Text>
-            <Text style={styles.estadoTexto}>{info.descripcion}</Text>
+      <View style={[styles.hero, ancha && styles.heroAncho, { backgroundColor: info.bg }]}>
+        <View style={ancha ? styles.heroArribaAncho : { gap: space.lg }}>
+          <View style={{ flex: 1, gap: space.md }}>
+            <Text style={[styles.saludo, ancha && { fontSize: 17 }]}>Hola, {data.cliente_nombre} 👋</Text>
+            <View style={styles.heroFila}>
+              <Ionicons name={info.icon} size={ancha ? 56 : 40} color={info.color} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.estadoTitulo, ancha && { fontSize: 34 }, { color: info.color }]}>
+                  {info.label}
+                </Text>
+                <Text style={[styles.estadoTexto, ancha && { fontSize: 16 }]}>{info.descripcion}</Text>
+              </View>
+            </View>
           </View>
+          {/* En computadora: resumen del equipo a la derecha del estado */}
+          {ancha && (
+            <View style={styles.resumen}>
+              <Text style={styles.resumenFolio}>{data.folio}</Text>
+              <Text style={styles.resumenEquipo}>
+                {TIPO_INFO[data.tipo].label} {data.marca} {data.modelo}
+              </Text>
+              {data.estado !== 'entregado' && data.fecha_estimada && (
+                <Text style={styles.resumenDato}>Entrega estimada: {fecha(data.fecha_estimada)}</Text>
+              )}
+            </View>
+          )}
         </View>
-        <BarraEstado estado={data.estado} />
+        <BarraEstado estado={data.estado} etiquetas grande={ancha} />
       </View>
 
-      <Presupuesto ficha={data} id={id} />
+      <Columnas ancha={ancha}>
+        <View style={styles.columna}>
+          <Presupuesto ficha={data} id={id} />
 
-      <Card>
-        <SectionTitle icon={TIPO_INFO[data.tipo].icon}>Tu equipo</SectionTitle>
-        <InfoRow label="Folio" value={data.folio} />
-        <InfoRow label="Equipo" value={`${TIPO_INFO[data.tipo].label} ${data.marca} ${data.modelo}`} />
-        <InfoRow label="Falla reportada" value={data.falla_reportada} />
-        {data.accesorios && <InfoRow label="Accesorios" value={data.accesorios} />}
-        <InfoRow label="Recibido" value={fecha(data.created_at)} />
-        {data.estado !== 'entregado' && data.fecha_estimada && (
-          <InfoRow label="Entrega estimada" value={fecha(data.fecha_estimada)} />
-        )}
-      </Card>
+          <Card>
+            <SectionTitle icon={TIPO_INFO[data.tipo].icon}>Tu equipo</SectionTitle>
+            <InfoRow label="Folio" value={data.folio} />
+            <InfoRow label="Equipo" value={`${TIPO_INFO[data.tipo].label} ${data.marca} ${data.modelo}`} />
+            <InfoRow label="Falla reportada" value={data.falla_reportada} />
+            {data.accesorios && <InfoRow label="Accesorios" value={data.accesorios} />}
+            <InfoRow label="Recibido" value={fecha(data.created_at)} />
+            {data.estado !== 'entregado' && data.fecha_estimada && (
+              <InfoRow label="Entrega estimada" value={fecha(data.fecha_estimada)} />
+            )}
+          </Card>
 
-      {data.diagnostico && (
-        <Card>
-          <SectionTitle icon="search-outline">Diagnóstico</SectionTitle>
-          <Text style={styles.parrafo}>{data.diagnostico}</Text>
-        </Card>
-      )}
-
-      {data.servicio_realizado && (
-        <Card>
-          <SectionTitle icon="construct-outline">Trabajo realizado</SectionTitle>
-          <Text style={styles.parrafo}>{data.servicio_realizado}</Text>
-          {(data.costo_final !== null || data.presupuesto !== null) && (
-            <>
-              <InfoRow label="Total" value={dinero(data.costo_final ?? data.presupuesto)} />
-              {data.anticipo > 0 && <InfoRow label="Anticipo" value={dinero(data.anticipo)} />}
-              {data.anticipo > 0 && (
-                <InfoRow
-                  label="Por pagar"
-                  value={dinero(
-                    Math.max(0, Number(data.costo_final ?? data.presupuesto ?? 0) - Number(data.anticipo)),
-                  )}
-                />
-              )}
-            </>
+          {data.diagnostico && (
+            <Card>
+              <SectionTitle icon="search-outline">Diagnóstico</SectionTitle>
+              <Text style={styles.parrafo}>{data.diagnostico}</Text>
+            </Card>
           )}
-        </Card>
-      )}
 
-      {data.recomendaciones && (
-        <Card style={{ backgroundColor: '#F0FDFA' }}>
-          <SectionTitle icon="leaf-outline">Recomendaciones de cuidado</SectionTitle>
-          <Text style={styles.parrafo}>{data.recomendaciones}</Text>
-        </Card>
-      )}
+          {data.servicio_realizado && (
+            <Card>
+              <SectionTitle icon="construct-outline">Trabajo realizado</SectionTitle>
+              <Text style={styles.parrafo}>{data.servicio_realizado}</Text>
+              {(data.costo_final !== null || data.presupuesto !== null) && (
+                <>
+                  <InfoRow label="Total" value={dinero(data.costo_final ?? data.presupuesto)} />
+                  {data.anticipo > 0 && <InfoRow label="Anticipo" value={dinero(data.anticipo)} />}
+                  {data.anticipo > 0 && (
+                    <InfoRow
+                      label="Por pagar"
+                      value={dinero(
+                        Math.max(0, Number(data.costo_final ?? data.presupuesto ?? 0) - Number(data.anticipo)),
+                      )}
+                    />
+                  )}
+                </>
+              )}
+            </Card>
+          )}
+        </View>
 
-      <Garantia ficha={data} />
+        <View style={styles.columna}>
+          {data.recomendaciones && (
+            <Card style={{ backgroundColor: '#F0FDFA' }}>
+              <SectionTitle icon="leaf-outline">Recomendaciones de cuidado</SectionTitle>
+              <Text style={styles.parrafo}>{data.recomendaciones}</Text>
+            </Card>
+          )}
 
-      <Card>
-        <SectionTitle icon="time-outline">Historial</SectionTitle>
-        <LineaTiempo items={data.historial} />
-      </Card>
+          <Garantia ficha={data} />
 
-      <Text style={styles.pie}>Desliza hacia abajo para actualizar · Se actualiza solo cada 30 s</Text>
+          <Card>
+            <SectionTitle icon="time-outline">Historial</SectionTitle>
+            <LineaTiempo items={data.historial} />
+          </Card>
+        </View>
+      </Columnas>
+
+      <Text style={styles.pie}>
+        {Platform.OS === 'web'
+          ? 'Esta página se actualiza sola cada 30 s'
+          : 'Desliza hacia abajo para actualizar · Se actualiza solo cada 30 s'}
+      </Text>
+      <PieTaller />
     </Screen>
   );
 }
@@ -120,8 +153,7 @@ function Presupuesto({ ficha, id }: { ficha: FichaPublica; id: Identificador }) 
   if (ficha.presupuesto === null) return null;
 
   const puedeResponder =
-    ficha.presupuesto_aprobado === null &&
-    (ficha.estado === 'recibido' || ficha.estado === 'en_diagnostico');
+    ficha.presupuesto_aprobado === null && (ficha.estado === 'recibido' || ficha.estado === 'en_diagnostico');
 
   async function enviar(aprobado: boolean) {
     const ok = await confirmar(
@@ -129,12 +161,13 @@ function Presupuesto({ ficha, id }: { ficha: FichaPublica; id: Identificador }) 
       aprobado
         ? `Autorizas la reparación por ${dinero(ficha.presupuesto)}.`
         : 'No se hará la reparación. Podrás recoger tu equipo.',
-      aprobado ? 'Aprobar' : 'Rechazar',
+      aprobado ? 'Sí, aprobar' : 'Sí, rechazar',
+      { tono: aprobado ? 'exito' : 'peligro', textoCancelar: 'Volver' },
     );
     if (!ok) return;
     try {
       await responder.mutateAsync(aprobado);
-      avisar('¡Listo!', 'Le avisamos al técnico de tu respuesta.');
+      avisar('¡Listo!', 'Le avisamos al técnico de tu respuesta.', 'exito');
     } catch (e) {
       avisar('No se pudo enviar', mensajeError(e));
     }
@@ -172,23 +205,25 @@ function Presupuesto({ ficha, id }: { ficha: FichaPublica; id: Identificador }) 
   );
 }
 
+/** En computadora: dos columnas lado a lado; en el celular, una debajo de otra. */
+function Columnas({ ancha, children }: { ancha: boolean; children: ReactNode }) {
+  return <View style={ancha ? styles.columnas : { gap: space.lg }}>{children}</View>;
+}
+
 function EstadoChip({ ok, texto }: { ok?: boolean; texto: string }) {
   return (
     <View style={[styles.chip, { backgroundColor: ok ? colors.successSoft : colors.dangerSoft }]}>
-      <Ionicons
-        name={ok ? 'checkmark-circle' : 'close-circle'}
-        size={16}
-        color={ok ? colors.success : colors.danger}
-      />
+      <Ionicons name={ok ? 'checkmark-circle' : 'close-circle'} size={16} color={ok ? colors.success : colors.danger} />
       <Text style={{ color: ok ? colors.success : colors.danger, fontWeight: '700' }}>{texto}</Text>
     </View>
   );
 }
 
 function Garantia({ ficha }: { ficha: FichaPublica }) {
+  const [ahora] = useState(Date.now); // se toma una vez al montar (render puro)
   const vence = venceGarantia(ficha.entregado_at, ficha.garantia_dias);
   if (!vence || ficha.garantia_dias === 0) return null;
-  const vigente = vence.getTime() > Date.now();
+  const vigente = vence.getTime() > ahora;
   return (
     <Aviso tipo={vigente ? 'ok' : 'info'}>
       {vigente
@@ -199,6 +234,20 @@ function Garantia({ ficha }: { ficha: FichaPublica }) {
 }
 
 const styles = StyleSheet.create({
+  columnas: { flexDirection: 'row', alignItems: 'flex-start', gap: space.lg },
+  columna: { flex: 1, gap: space.lg, minWidth: 0 },
+  heroAncho: { padding: space.xxl, gap: space.xl },
+  heroArribaAncho: { flexDirection: 'row', alignItems: 'center', gap: space.xl },
+  resumen: {
+    minWidth: 260,
+    padding: space.lg,
+    gap: 4,
+    borderRadius: radius.lg,
+    backgroundColor: 'rgba(255,255,255,0.7)',
+  },
+  resumenFolio: { fontSize: 20, fontWeight: '800', color: colors.text, letterSpacing: 0.3 },
+  resumenEquipo: { fontSize: 15, fontWeight: '600', color: colors.text },
+  resumenDato: { fontSize: 13, color: colors.textMuted },
   hero: { borderRadius: radius.xl, padding: space.xl, gap: space.lg },
   saludo: { fontSize: 15, color: colors.text, fontWeight: '600' },
   heroFila: { flexDirection: 'row', alignItems: 'center', gap: space.md },

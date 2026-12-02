@@ -44,6 +44,8 @@ export interface Equipo {
   presupuesto: number | null;
   presupuesto_aprobado: boolean | null;
   presupuesto_respondido_at: string | null;
+  /** Cuándo se fijó el presupuesto (columna de 004_aprobacion.sql; puede faltar si no se ha corrido). */
+  presupuesto_at?: string | null;
   servicio_realizado: string | null;
   recomendaciones: string | null;
   costo_final: number | null;

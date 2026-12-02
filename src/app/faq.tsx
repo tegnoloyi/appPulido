@@ -3,6 +3,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TEMAS, type Tema } from '@/lib/faq';
+import { columna } from '@/lib/responsive';
 import { colors, radius, space } from '@/lib/theme';
 
 type Mensaje = { de: 'bot' | 'yo'; texto: string };
@@ -18,10 +19,7 @@ export default function Faq() {
   const [tema, setTema] = useState<Tema | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
-  const agregar = (...m: Mensaje[]) => {
-    setMensajes((prev) => [...prev, ...m]);
-    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
-  };
+  const agregar = (...m: Mensaje[]) => setMensajes((prev) => [...prev, ...m]);
 
   const elegirTema = (t: Tema) => {
     setTema(t);
@@ -49,7 +47,12 @@ export default function Faq() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom', 'left', 'right']}>
-      <ScrollView ref={scroll} contentContainerStyle={styles.chat}>
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={styles.chat}
+        // Baja al último mensaje cada vez que crece la conversación
+        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+      >
         {mensajes.map((m, i) => (
           <View key={i} style={[styles.burbuja, m.de === 'yo' ? styles.yo : styles.bot]}>
             <Text style={[styles.texto, m.de === 'yo' && { color: colors.white }]}>{m.texto}</Text>
@@ -73,7 +76,7 @@ export default function Faq() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1, backgroundColor: colors.bg, ...columna(760) },
   chat: { padding: space.lg, gap: space.sm },
   burbuja: { maxWidth: '85%', padding: space.md, borderRadius: radius.lg },
   bot: { alignSelf: 'flex-start', backgroundColor: colors.card, borderBottomLeftRadius: 4 },

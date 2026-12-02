@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { LARGO_PIN, PinPad } from '@/components/PinPad';
 import { Button } from '@/components/ui';
 import { MAX_INTENTOS } from '@/lib/pin';
+import { columna } from '@/lib/responsive';
 import { colors, space } from '@/lib/theme';
 import { useAuth } from '@/providers/AuthProvider';
 
@@ -60,7 +61,7 @@ export default function Desbloquear() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, alignItems: 'center', justifyContent: 'space-evenly', padding: space.xl, backgroundColor: colors.bg },
+  screen: { flex: 1, alignItems: 'center', justifyContent: 'space-evenly', padding: space.xl, backgroundColor: colors.bg, ...columna(480) },
   titulo: { fontSize: 24, fontWeight: '800', color: colors.text },
   sub: { fontSize: 15, color: colors.textMuted },
   error: { color: colors.danger, fontWeight: '600', textAlign: 'center' },
